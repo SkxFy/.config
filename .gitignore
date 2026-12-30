@@ -1,0 +1,23 @@
+# Ignore everything by default
+*
+
+# Allow directories
+!*/
+
+# Personal configurations
+!alacritty/
+!fuzzel/
+!niri/
+!zsh/
+!rofi/
+!nvim/
+!.gitignore
+
+# Track their contents
+!alacritty/**
+!fuzzel/**
+!niri/**
+!zsh/**
+!rofi/**
+!nvim/**
+
