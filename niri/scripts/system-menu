@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Minimalist system control popup for Niri, rendered with Fuzzel in dmenu mode.
+# Launched by Super+Escape from ~/.config/niri/config.kdl.
+
+set -euo pipefail
+
+# Stable action keys are column 1; column 2 is what Fuzzel displays and matches.
+FUZZEL=(
+    fuzzel --dmenu --only-match --with-nth=2 --accept-nth=1
+    --no-sort --minimal-lines --mesg-mode=expand --prompt=""
+)
+
+menu_entries() {
+    printf '%s\t%s  %s\n' \
+        'lock'     '󰌾' 'Lock screen' \
+        'suspend'  '󰤄' 'Suspend' \
+        'logout'   '󰍃' 'Logout Niri' \
+        'reboot'   '󰜉' 'Reboot' \
+        'shutdown' '󰐥' 'Shutdown' \
+        'audio'    '󰕾' 'Audio settings'
+}
+
+show_error() {
+    local title=$1 detail=$2
+    command -v fuzzel >/dev/null 2>&1 || return 0
+    printf 'ok\t󰅖  Close\n' | fuzzel --dmenu --only-match --with-nth=2 --accept-nth=1 \
+        --mesg "$(printf '%s\n%s' "$title" "$detail")" --mesg-mode=expand \
+        --prompt="" --placeholder="" --lines=1 >/dev/null 2>&1 || true
+}
+
+require_cmd() {
+    local cmd=$1 label=$2
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        show_error "$label unavailable" "'$cmd' was not found in PATH."
+        return 1
+    fi
+}
+
+spawn_detached() {
+    local cmd=$1
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f "$cmd" >/dev/null 2>&1
+    else
+        nohup "$cmd" >/dev/null 2>&1 &
+    fi
+}
+
+action_lock() {
+    local locker
+    for locker in swaylock hyprlock gtklock waylock xfce4-screensaver gnome-screensaver i3lock; do
+        if command -v "$locker" >/dev/null 2>&1; then
+            spawn_detached "$locker"
+            return 0
+        fi
+    done
+    show_error "Screen lock unavailable" \
+        "No Wayland screen locker is installed (try swaylock, hyprlock, or gtklock)."
+}
+
+action_suspend() {
+    require_cmd systemctl "Suspend" || return 0
+    systemctl suspend || show_error "Suspend failed" "systemctl could not suspend the system."
+}
+
+action_logout() {
+    require_cmd niri "Logout" || return 0
+    niri msg action quit --skip-confirmation >/dev/null 2>&1 \
+        || show_error "Logout failed" "Could not reach the running Niri instance."
+}
+
+confirm_power() {
+    local action=$1 icon=$2 label=$3
+    local choice
+    # Cancel comes first and is pre-selected, so a stray Enter does nothing.
+    choice=$(printf 'cancel\t󰅖  Cancel\nconfirm\t%s  %s\n' "$icon" "$label" \
+        | "${FUZZEL[@]}" --mesg "Confirm $action" --placeholder="Confirm" \
+            --select "Cancel") || return 1
+    [[ "$choice" == confirm ]]
+}
+
+action_reboot() {
+    require_cmd systemctl "Reboot" || return 0
+    confirm_power "reboot" '󰜉' "Reboot now" || return 0
+    systemctl reboot || show_error "Reboot failed" "Check polkit authorization."
+}
+
+action_shutdown() {
+    require_cmd systemctl "Shutdown" || return 0
+    confirm_power "shutdown" '󰐥' "Shut down now" || return 0
+    systemctl poweroff || show_error "Shutdown failed" "Check polkit authorization."
+}
+
+action_audio() {
+    require_cmd pavucontrol "Audio settings" || return 0
+    spawn_detached pavucontrol
+}
+
+main() {
+    require_cmd fuzzel "System menu" || return 1
+
+    # Recomputed on every launch so the header is always current.
+    local header
+    header="$(date '+%H:%M')"$'\n'"$(date '+%A, %-d %B %Y')"
+
+    local choice
+    choice=$(menu_entries | "${FUZZEL[@]}" --mesg "$header" --placeholder="Action") \
+        || return 0
+
+    # Cancelled (Escape), filtered to nothing, or empty selection: do nothing.
+    [[ -n "$choice" ]] || return 0
+
+    case "$choice" in
+        lock)     action_lock ;;
+        suspend)  action_suspend ;;
+        logout)   action_logout ;;
+        reboot)   action_reboot ;;
+        shutdown) action_shutdown ;;
+        audio)    action_audio ;;
+        *)        return 0 ;;
+    esac
+}
+
+main "$@"
