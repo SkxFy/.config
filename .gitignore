@@ -7,6 +7,8 @@
 # Personal configurations
 !alacritty/
 !fuzzel/
+!gtk-3.0/
+!gtk-4.0/
 !niri/
 !zsh/
 !rofi/
@@ -16,6 +18,8 @@
 # Track their contents
 !alacritty/**
 !fuzzel/**
+!gtk-3.0/**
+!gtk-4.0/**
 !niri/**
 !zsh/**
 !rofi/**
