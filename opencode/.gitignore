@@ -1,0 +1,8 @@
+# Track reusable setup in the parent dotfiles repository.
+!/AGENTS.md
+!/opencode.jsonc
+!/agents/
+!/agents/*.md
+
+# OpenCode's machine-local service settings.
+/service.json
